@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>我的课程表 - 淮北师范大学</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 头部 */
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 16px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 20px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            color: #333;
+            font-weight: 700;
+        }
+
+        .btn-add {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-add:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+        }
+
+        /* 主容器 */
+        .container {
+            padding: 12px;
+        }
+
+        /* 表格包装器 - 允许横向滚动 */
+        .table-wrapper {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        .table-scroll {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+
+        .table-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* 课程表表格 */
+        .schedule-table {
+            width: 100%;
+            min-width: 800px;
+            border-collapse: separate;
+            border-spacing: 0;
+            table-layout: fixed;
+        }
+
+        .schedule-table th,
+        .schedule-table td {
+            border: 1px solid #f0f0f0;
+            position: relative;
+        }
+
+        .schedule-table th {
+            background: #f8f9fa;
+            padding: 12px 8px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #555;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            white-space: nowrap;
+        }
+
+        .schedule-table th:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 20;
+            background: #f8f9fa;
+            width: 60px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+        }
+
+        .schedule-table td {
+            height: 70px;
+            padding: 2px;
+            vertical-align: top;
+            transition: background 0.2s;
+        }
+
+        .schedule-table td:first-child {
+            background: #fafbfc;
+            text-align: center;
+            font-size: 12px;
+            font-weight: 600;
+            color: #888;
+            position: sticky;
+            left: 0;
+            z-index: 5;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            padding-top: 8px;
+        }
+
+        .schedule-table td:not(:first-child):active {
+            background: #f0f4ff;
+        }
+
+        /* 课程卡片 */
+        .course-card {
+            background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+            border-radius: 10px;
+            padding: 8px 6px;
+            height: 100%;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .course-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: rgba(0,0,0,0.1);
+        }
+
+        .course-card:active {
+            transform: scale(0.95);
+        }
+
+        .course-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: #333;
+            line-height: 1.2;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+
+        .course-info {
+            font-size: 11px;
+            color: #666;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .course-location {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 11px;
+            color: #777;
+        }
+
+        /* 空格子提示 */
+        .empty-cell {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ddd;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        /* 弹窗遮罩 */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            animation: fadeIn 0.3s;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        @media (min-width: 480px) {
+            .modal-overlay.active {
+                align-items: center;
+            }
+        }
+
+        /* 弹窗内容 */
+        .modal-content {
+            background: white;
+            width: 100%;
+            max-width: 480px;
+            max-height: 90vh;
+            border-radius: 24px 24px 0 0;
+            padding: 24px;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow-y: auto;
+        }
+
+        @media (min-width: 480px) {
+            .modal-content {
+                border-radius: 24px;
+                transform: translateY(20px);
+                opacity: 0;
+            }
+        }
+
+        .modal-overlay.active .modal-content {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .btn-close {
+            background: #f5f5f5;
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            font-size: 20px;
+            color: #666;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 14px;
+            font-weight: 600;
+            color: #555;
+            margin-bottom: 8px;
+        }
+
+        .form-input,
+        .form-select {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid #e8e8e8;
+            border-radius: 12px;
+            font-size: 15px;
+            transition: border-color 0.3s;
+            background: #fafafa;
+            font-family: inherit;
+        }
+
+        .form-input:focus,
+        .form-select:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 8px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+            transition: transform 0.2s;
+        }
+
+        .btn-submit:active {
+            transform: scale(0.98);
+        }
+
+        .btn-delete {
+            width: 100%;
+            padding: 16px;
+            background: #fff0f0;
+            color: #e74c3c;
+            border: none;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 12px;
+            display: none;
+        }
+
+        .btn-delete.visible {
+            display: block;
+        }
+
+        /* 提示消息 */
+        .toast {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 14px;
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 2000;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* 空状态 */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: rgba(255,255,255,0.8);
+            display: none;
+        }
+
+        .empty-state.show {
+            display: block;
+        }
+
+        /* 课程颜色主题 */
+        .theme-1 { background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%); }
+        .theme-2 { background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%); }
+        .theme-3 { background: linear-gradient(135deg, #d299c2 0%, #fef9d7 100%); }
+        .theme-4 { background: linear-gradient(135deg, #89f7fe 0%, #66a6ff 100%); }
+        .theme-5 { background: linear-gradient(135deg, #fddb92 0%, #d1fdff 100%); }
+        .theme-6 { background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%); }
+        .theme-7 { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+        .theme-8 { background: linear-gradient(135deg, #96fbc4 0%, #f9f586 100%); }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* 地图区域样式 */
+        .map-section {
+            padding: 0 12px 30px 12px;
+        }
+
+        .map-wrapper {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+
+        .map-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .map-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .map-hint {
+            font-size: 12px;
+            color: #999;
+        }
+
+        #campus-map {
+            height: 450px;
+            width: 100%;
+            z-index: 1;
+        }
+
+        /* 地图自定义标记样式 */
+        .custom-red-marker {
+            background-color: #e74c3c;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+            transition: transform 0.2s;
+        }
+
+        .custom-red-marker:active {
+            transform: scale(1.3);
+        }
+
+        /* Leaflet 弹出框美化 */
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        }
+
+        .leaflet-popup-content {
+            margin: 10px 14px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        /* 移动端优化 */
+        @media (max-width: 480px) {
+            .header h1 { font-size: 18px; }
+            .btn-add { padding: 8px 16px; font-size: 13px; }
+            .schedule-table td { height: 65px; }
+            .course-name { font-size: 12px; }
+            .course-info, .course-location { font-size: 10px; }
+            #campus-map { height: 350px; }
+            .map-title { font-size: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 头部 -->
+    <div class="header">
+        <h1>📚 我的课程表</h1>
+        <button class="btn-add" onclick="openModal()">
+            <span>+</span>
+            <span>添加课程</span>
+        </button>
+    </div>
+
+    <!-- 空状态提示 -->
+    <div class="empty-state" id="emptyState">
+        <h2 style="font-size: 18px; margin-bottom: 8px;">还没有课程</h2>
+        <p style="font-size: 14px;">点击右上角添加你的第一节课吧！</p>
+    </div>
+
+    <!-- 主内容 -->
+    <div class="container" id="mainContainer">
+        <div class="table-wrapper">
+            <div class="table-scroll">
+                <table class="schedule-table" id="scheduleTable">
+                    <thead>
+                        <tr>
+                            <th>节次</th>
+                            <th>周一</th>
+                            <th>周二</th>
+                            <th>周三</th>
+                            <th>周四</th>
+                            <th>周五</th>
+                            <th>周六</th>
+                            <th>周日</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <!-- 由JS生成 -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 校园地图 -->
+    <div class="map-section">
+        <div class="map-wrapper">
+            <div class="map-header">
+                <div class="map-title">🏫 淮北师范大学相山校区</div>
+                <div class="map-hint">点击红点查看教学楼</div>
+            </div>
+            <div id="campus-map"></div>
+        </div>
+    </div>
+
+    <!-- 弹窗 -->
+    <div class="modal-overlay" id="modal" onclick="closeModalOnOverlay(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2 class="modal-title" id="modalTitle">添加课程</h2>
+                <button class="btn-close" onclick="closeModal()">×</button>
+            </div>
+            
+            <form id="courseForm" onsubmit="saveCourse(event)">
+                <div class="form-group">
+                    <label class="form-label">课程名称</label>
+                    <input type="text" class="form-input" id="courseName" placeholder="例如：高等数学" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">任课老师</label>
+                    <input type="text" class="form-input" id="teacherName" placeholder="例如：王教授">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">上课地点</label>
+                    <input type="text" class="form-input" id="location" placeholder="例如：文津楼A101">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">星期几</label>
+                        <select class="form-select" id="dayOfWeek" required>
+                            <option value="1">周一</option>
+                            <option value="2">周二</option>
+                            <option value="3">周三</option>
+                            <option value="4">周四</option>
+                            <option value="5">周五</option>
+                            <option value="6">周六</option>
+                            <option value="7">周日</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">第几节课</label>
+                        <select class="form-select" id="period" required>
+                            <option value="1">第1节</option>
+                            <option value="2">第2节</option>
+                            <option value="3">第3节</option>
+                            <option value="4">第4节</option>
+                            <option value="5">第5节</option>
+                            <option value="6">第6节</option>
+                            <option value="7">第7节</option>
+                            <option value="8">第8节</option>
+                            <option value="9">第9节</option>
+                            <option value="10">第10节</option>
+                            <option value="11">第11节</option>
+                            <option value="12">第12节</option>
+                        </select>
+                    </div>
+                </div>
+
+                <input type="hidden" id="courseId">
+                <button type="submit" class="btn-submit">保存课程</button>
+                <button type="button" class="btn-delete" id="btnDelete" onclick="deleteCurrentCourse()">删除课程</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 提示消息 -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ==================== 课程表功能 ====================
+        const STORAGE_KEY = 'campus_schedule_data';
+        const THEMES = ['theme-1', 'theme-2', 'theme-3', 'theme-4', 'theme-5', 'theme-6', 'theme-7', 'theme-8'];
+        
+        function getCourses() {
+            try {
+                const data = localStorage.getItem(STORAGE_KEY);
+                return data ? JSON.parse(data) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveCourses(courses) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(courses));
+        }
+
+        function getCourseTheme(courseName) {
+            let hash = 0;
+            for (let i = 0; i < courseName.length; i++) {
+                hash = courseName.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            return THEMES[Math.abs(hash) % THEMES.length];
+        }
+
+        function initTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            
+            for (let period = 1; period <= 12; period++) {
+                const row = document.createElement('tr');
+                
+                const periodCell = document.createElement('td');
+                periodCell.innerHTML = `<div>第${period}节</div>`;
+                row.appendChild(periodCell);
+                
+                for (let day = 1; day <= 7; day++) {
+                    const cell = document.createElement('td');
+                    cell.dataset.day = day;
+                    cell.dataset.period = period;
+                    cell.onclick = () => openModal(null, day, period);
+                    row.appendChild(cell);
+                }
+                
+                tbody.appendChild(row);
+            }
+        }
+
+        function renderCourses() {
+            document.querySelectorAll('.schedule-table td:not(:first-child)').forEach(cell => {
+                cell.innerHTML = '';
+            });
+
+            const courses = getCourses();
+            const emptyState = document.getElementById('emptyState');
+            const mainContainer = document.getElementById('mainContainer');
+            
+            if (courses.length === 0) {
+                emptyState.classList.add('show');
+                mainContainer.style.opacity = '0.3';
+            } else {
+                emptyState.classList.remove('show');
+                mainContainer.style.opacity = '1';
+            }
+
+            courses.forEach(course => {
+                const selector = `td[data-day="${course.day}"][data-period="${course.period}"]`;
+                const cell = document.querySelector(selector);
+                if (cell) {
+                    const theme = getCourseTheme(course.name);
+                    cell.innerHTML = `
+                        <div class="course-card ${theme}" onclick="event.stopPropagation(); openModal('${course.id}')">
+                            <div class="course-name">${escapeHtml(course.name)}</div>
+                            ${course.teacher ? `<div class="course-info">👤 ${escapeHtml(course.teacher)}</div>` : ''}
+                            ${course.location ? `<div class="course-location">📍 ${escapeHtml(course.location)}</div>` : ''}
+                        </div>
+                    `;
+                }
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function openModal(courseId, defaultDay, defaultPeriod) {
+            const modal = document.getElementById('modal');
+            const form = document.getElementById('courseForm');
+            const modalTitle = document.getElementById('modalTitle');
+            const btnDelete = document.getElementById('btnDelete');
+            
+            form.reset();
+            document.getElementById('courseId').value = '';
+            
+            if (courseId && typeof courseId === 'string') {
+                const courses = getCourses();
+                const course = courses.find(c => c.id === courseId);
+                if (course) {
+                    modalTitle.textContent = '编辑课程';
+                    document.getElementById('courseId').value = course.id;
+                    document.getElementById('courseName').value = course.name;
+                    document.getElementById('teacherName').value = course.teacher || '';
+                    document.getElementById('location').value = course.location || '';
+                    document.getElementById('dayOfWeek').value = course.day;
+                    document.getElementById('period').value = course.period;
+                    btnDelete.classList.add('visible');
+                }
+            } else {
+                modalTitle.textContent = '添加课程';
+                if (defaultDay) document.getElementById('dayOfWeek').value = defaultDay;
+                if (defaultPeriod) document.getElementById('period').value = defaultPeriod;
+                btnDelete.classList.remove('visible');
+            }
+            
+            modal.classList.add('active');
+            setTimeout(() => {
+                document.getElementById('courseName').focus();
+            }, 100);
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('modal');
+            modal.classList.remove('active');
+        }
+
+        function closeModalOnOverlay(event) {
+            if (event.target === event.currentTarget) {
+                closeModal();
+            }
+        }
+
+        function saveCourse(event) {
+            event.preventDefault();
+            
+            const id = document.getElementById('courseId').value;
+            const name = document.getElementById('courseName').value.trim();
+            const teacher = document.getElementById('teacherName').value.trim();
+            const location = document.getElementById('location').value.trim();
+            const day = parseInt(document.getElementById('dayOfWeek').value);
+            const period = parseInt(document.getElementById('period').value);
+            
+            if (!name) {
+                showToast('请输入课程名称');
+                return;
+            }
+
+            let courses = getCourses();
+            
+            const conflict = courses.find(c => c.day === day && c.period === period && c.id !== id);
+            if (conflict) {
+                if (!confirm(`该时间段已有课程"${conflict.name}"，是否覆盖？`)) {
+                    return;
+                }
+                courses = courses.filter(c => c.id !== conflict.id);
+            }
+
+            if (id) {
+                const index = courses.findIndex(c => c.id === id);
+                if (index !== -1) {
+                    courses[index] = { id, name, teacher, location, day, period };
+                }
+            } else {
+                courses.push({
+                    id: Date.now().toString(),
+                    name,
+                    teacher,
+                    location,
+                    day,
+                    period
+                });
+            }
+
+            saveCourses(courses);
+            renderCourses();
+            closeModal();
+            showToast(id ? '课程已更新' : '课程添加成功');
+        }
+
+        function deleteCurrentCourse() {
+            const id = document.getElementById('courseId').value;
+            if (!id) return;
+            
+            if (confirm('确定要删除这门课程吗？')) {
+                let courses = getCourses();
+                courses = courses.filter(c => c.id !== id);
+                saveCourses(courses);
+                renderCourses();
+                closeModal();
+                showToast('课程已删除');
+            }
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2500);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initTable();
+            renderCourses();
+        });
+    </script>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <script>
+        // ==================== 校园地图功能 ====================
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化地图，中心点：淮北师范大学相山校区
+            const map = L.map('campus-map').setView([33.989566, 116.817441], 17);
+
+            // 添加 OpenStreetMap 图层（免费，无需API Key）
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19,
+                minZoom: 15
+            }).addTo(map);
+
+            // 自定义红色标记图标
+            const redIcon = L.divIcon({
+                className: 'custom-marker',
+                html: '<div class="custom-red-marker"></div>',
+                iconSize: [14, 14],
+                iconAnchor: [7, 7],
+                popupAnchor: [0, -10]
+            });
+
+            // 楼宇数据（经纬度格式：[纬度, 经度]）
+            const buildings = [
+                { name: "文科楼", coords: [33.986596, 116.817874] },
+                { name: "物理楼", coords: [33.987054, 116.818444] },
+                { name: "生物楼", coords: [33.987139, 116.817493] },
+                { name: "化学楼", coords: [33.987504, 116.820388] },
+                { name: "音乐楼", coords: [33.987359, 116.816653] },
+                { name: "外语楼", coords: [33.987359, 116.816653] },   // 与音乐楼同坐标
+                { name: "逸夫楼", coords: [33.986816, 116.819565] },
+                { name: "科学讲堂", coords: [33.989566, 116.817441] }, // 与中心点同坐标
+                { name: "东阶梯教室", coords: [33.989566, 116.817441] }, // 与科学讲堂同坐标
+                { name: "西阶梯教室", coords: [33.987434, 116.818946] }
+            ];
+
+            // 检测重复坐标并做微小偏移，避免标记完全重叠无法点击
+            const coordCount = {};
+            const offsetStep = 0.000025; // 约 2-3 米的偏移
+
+            buildings.forEach((building, index) => {
+                const key = building.coords.join(',');
+                let finalCoords = [...building.coords];
+                
+                if (coordCount[key]) {
+                    // 如果坐标已存在，添加微小偏移
+                    const count = coordCount[key];
+                    // 交替方向偏移，避免全部往同一个方向跑
+                    const direction = count % 2 === 0 ? 1 : -1;
+                    finalCoords = [
+                        building.coords[0] + (offsetStep * count * direction),
+                        building.coords[1] + (offsetStep * count * direction * 0.5)
+                    ];
+                    coordCount[key] = count + 1;
+                } else {
+                    coordCount[key] = 1;
+                }
+
+                L.marker(finalCoords, { icon: redIcon })
+                    .addTo(map)
+                    .bindPopup(`<b>${building.name}</b>`);
+            });
+
+            // 添加一个标记点聚合说明（如果用户想知道哪些楼在一起）
+            console.log('校园地图已加载：共标记 ' + buildings.length + ' 个教学楼');
+        });
+    </script>
+</body>
+</html>
